@@ -1,17 +1,7 @@
-buildscript {
-    repositories {
-        jcenter()
-    }
-    dependencies {
-        classpath 'com.github.jengelman.gradle.plugins:shadow:4.0.2'
-    }
-}
-
-apply plugin: 'com.github.johnrengelman.shadow'
 apply plugin: 'java'
 
 group 'ConfigHub'
-version '1.9.2'
+version '1.9.3'
 
 compileJava {
     sourceCompatibility = '1.8'

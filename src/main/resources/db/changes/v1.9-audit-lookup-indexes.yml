@@ -1,0 +1,161 @@
+databaseChangeLog:
+
+# Adds indexes on the Envers collection audit tables to match the lookup Hibernate Envers runs whenever a collection link is removed (and also when one is added), following this pattern:
+# 
+# SELECT ... FROM <owner>_<element>_audit
+# WHERE <owner>_id = ? AND <element>_id = ? AND REVEND IS NULL
+# FOR UPDATE
+
+# The primary key on these tables is (REV, owner_id, element_id), so this query can't use it and falls back to the REVEND index, which walks every open row.
+# Because the query is FOR UPDATE, it also locks all of those rows. Concurrent pushes then queue behind each other and hit 50 s lock wait timeouts.
+# With the new (owner_id, element_id, REVEND) index, the lookup reads 1 row instead of the entire table in microseconds and pushes take 20-60ms.
+# Indicies take up +59.9 MB across the 7 indexes (+1.9% of the 3.1 GB schema). 54.6 MB of that is property_ctxlevel_audit.
+# Writes take about +29 µs per audit row insert (+4%) and +140 µs per REVEND update (+17%). Pushes that don't touch these tables are unchanged.
+# Applying this schema change takes seconds. Online DDL, so writes continue during the build.
+
+- changeSet:
+    id: v1.9-audit-lookup-idx-property-ctxlevel
+    author: adyanth
+    preConditions:
+    - onFail: MARK_RAN
+    - not:
+      - indexExists:
+          tableName: property_ctxlevel_audit
+          indexName: idx_pca_lookup
+    changes:
+    - createIndex:
+        tableName: property_ctxlevel_audit
+        indexName: idx_pca_lookup
+        columns:
+        - column:
+            name: properties_id
+        - column:
+            name: context_id
+        - column:
+            name: revend
+
+- changeSet:
+    id: v1.9-audit-lookup-idx-repofile-ctxlevel
+    author: adyanth
+    preConditions:
+    - onFail: MARK_RAN
+    - not:
+      - indexExists:
+          tableName: repofile_ctxlevel_audit
+          indexName: idx_rca_lookup
+    changes:
+    - createIndex:
+        tableName: repofile_ctxlevel_audit
+        indexName: idx_rca_lookup
+        columns:
+        - column:
+            name: files_id
+        - column:
+            name: context_id
+        - column:
+            name: revend
+
+- changeSet:
+    id: v1.9-audit-lookup-idx-ctxlevel-ctxlevel
+    author: adyanth
+    preConditions:
+    - onFail: MARK_RAN
+    - not:
+      - indexExists:
+          tableName: ctxlevel_ctxlevel_audit
+          indexName: idx_cca_lookup
+    changes:
+    - createIndex:
+        tableName: ctxlevel_ctxlevel_audit
+        indexName: idx_cca_lookup
+        columns:
+        - column:
+            name: groups_id
+        - column:
+            name: members_id
+        - column:
+            name: revend
+
+- changeSet:
+    id: v1.9-audit-lookup-idx-repofile-propertykey
+    author: adyanth
+    preConditions:
+    - onFail: MARK_RAN
+    - not:
+      - indexExists:
+          tableName: repofile_propertykey_audit
+          indexName: idx_rpka_lookup
+    changes:
+    - createIndex:
+        tableName: repofile_propertykey_audit
+        indexName: idx_rpka_lookup
+        columns:
+        - column:
+            name: files_id
+        - column:
+            name: keys_id
+        - column:
+            name: revend
+
+- changeSet:
+    id: v1.9-audit-lookup-idx-team-token
+    author: adyanth
+    preConditions:
+    - onFail: MARK_RAN
+    - not:
+      - indexExists:
+          tableName: team_token_audit
+          indexName: idx_tta_lookup
+    changes:
+    - createIndex:
+        tableName: team_token_audit
+        indexName: idx_tta_lookup
+        columns:
+        - column:
+            name: team_id
+        - column:
+            name: tokens_id
+        - column:
+            name: revend
+
+- changeSet:
+    id: v1.9-audit-lookup-idx-team-useraccount
+    author: adyanth
+    preConditions:
+    - onFail: MARK_RAN
+    - not:
+      - indexExists:
+          tableName: team_useraccount_audit
+          indexName: idx_tua_lookup
+    changes:
+    - createIndex:
+        tableName: team_useraccount_audit
+        indexName: idx_tua_lookup
+        columns:
+        - column:
+            name: team_id
+        - column:
+            name: members_id
+        - column:
+            name: revend
+
+- changeSet:
+    id: v1.9-audit-lookup-idx-token-securityprofile
+    author: adyanth
+    preConditions:
+    - onFail: MARK_RAN
+    - not:
+      - indexExists:
+          tableName: token_securityprofile_audit
+          indexName: idx_tspa_lookup
+    changes:
+    - createIndex:
+        tableName: token_securityprofile_audit
+        indexName: idx_tspa_lookup
+        columns:
+        - column:
+            name: tokens_id
+        - column:
+            name: securityprofiles_id
+        - column:
+            name: revend
