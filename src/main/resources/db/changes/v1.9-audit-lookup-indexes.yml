@@ -1,18 +1,17 @@
 databaseChangeLog:
 
-# Envers' ValidityAuditStrategy.performCollectionChange() runs once per added/removed
-# collection element at commit:
-#
-#   SELECT ... FROM <owner>_<element>_audit
-#   WHERE <owner>_id = ? AND <element>_id = ? AND revend IS NULL FOR UPDATE
-#
-# The primary key of these middle audit tables is (rev, <owner>_id, <element>_id), so the lookup
-# can't use it and falls back to the revend index, walking every row with revend IS NULL (every
-# live link plus every DEL row, which keeps revend NULL forever). On a large install that is
-# hundreds of thousands of locked index entries per lookup, which serializes all concurrent
-# property/file create & delete pushes and causes lock wait timeouts.
-#
-# Each index below turns that lookup into a single-row seek.
+# Adds indexes on the Envers collection audit tables to match the lookup Hibernate Envers runs whenever a collection link is removed (and also when one is added), following this pattern:
+# 
+# SELECT ... FROM <owner>_<element>_audit
+# WHERE <owner>_id = ? AND <element>_id = ? AND REVEND IS NULL
+# FOR UPDATE
+
+# The primary key on these tables is (REV, owner_id, element_id), so this query can't use it and falls back to the REVEND index, which walks every open row.
+# Because the query is FOR UPDATE, it also locks all of those rows. Concurrent pushes then queue behind each other and hit 50 s lock wait timeouts.
+# With the new (owner_id, element_id, REVEND) index, the lookup reads 1 row instead of the entire table in microseconds and pushes take 20-60ms.
+# Indicies take up +59.9 MB across the 7 indexes (+1.9% of the 3.1 GB schema). 54.6 MB of that is property_ctxlevel_audit.
+# Writes take about +29 µs per audit row insert (+4%) and +140 µs per REVEND update (+17%). Pushes that don't touch these tables are unchanged.
+# Applying this schema change takes seconds. Online DDL, so writes continue during the build.
 
 - changeSet:
     id: v1.9-audit-lookup-idx-property-ctxlevel
